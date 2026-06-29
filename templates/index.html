@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>One Night Werewolf Sandbox</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Inter:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-gradient: radial-gradient(circle at top, #1e1b4b, #0f0b29, #050214);
+            --panel-bg: rgba(20, 16, 43, 0.75);
+            --border-glow: rgba(99, 102, 241, 0.2);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --primary: #6366f1;
+            --primary-glow: rgba(99, 102, 241, 0.6);
+            --danger: #ef4444;
+            --danger-glow: rgba(239, 68, 68, 0.5);
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.5);
+            --warning: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3, .font-title {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background: var(--panel-bg);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 24px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(16px);
+            padding: 30px;
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            padding-bottom: 20px;
+        }
+
+        .header h1 {
+            font-size: 2.2rem;
+            letter-spacing: 1px;
+            background: linear-gradient(to right, #a5b4fc, #6366f1, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 5px;
+        }
+
+        .header p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        /* Screens */
+        .screen {
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Lobby Screen */
+        .lobby-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .lobby-stats {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 16px;
+            padding: 15px;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 1.1rem;
+            font-weight: 500;
+        }
+
+        .player-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            list-style: none;
+            margin: 15px 0;
+        }
+
+        .player-item {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 16px;
+            padding: 15px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+
+        .player-item:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        .player-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #4f46e5, #818cf8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.1rem;
+            color: white;
+            font-weight: bold;
+        }
+
+        .player-item.is-host .player-avatar {
+            background: linear-gradient(135deg, #f59e0b, #fbbf24);
+        }
+
+        .player-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .player-status-badge {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 99px;
+            width: fit-content;
+            font-weight: 600;
+        }
+
+        .status-lobby { background: rgba(148, 163, 184, 0.15); color: var(--text-secondary); }
+        .status-acting { background: var(--success-glow); color: var(--success); border: 1px solid var(--success); }
+        .status-sleeping { background: rgba(99, 102, 241, 0.15); color: var(--text-secondary); }
+        .status-ready { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .status-discussing { background: rgba(245, 158, 11, 0.15); color: var(--warning); }
+        .status-voted { background: var(--danger-glow); color: var(--danger); }
+        .status-finished { background: rgba(255, 255, 255, 0.1); color: var(--text-secondary); }
+
+        .badge-host {
+            background: rgba(245, 158, 11, 0.2);
+            color: var(--warning);
+            border: 1px solid rgba(245, 158, 11, 0.4);
+            font-size: 0.7rem;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-left: 5px;
+        }
+
+        /* Board Screen */
+        .phase-banner {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 16px;
+            padding: 18px;
+            margin-bottom: 25px;
+            text-align: center;
+            position: relative;
+        }
+
+        .phase-badge {
+            background: var(--primary);
+            color: white;
+            font-size: 0.8rem;
+            font-weight: bold;
+            padding: 4px 12px;
+            border-radius: 99px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            display: inline-block;
+            margin-bottom: 8px;
+            box-shadow: 0 4px 10px var(--primary-glow);
+        }
+
+        .phase-banner h2 {
+            font-size: 1.3rem;
+            margin-bottom: 5px;
+        }
+
+        .phase-banner p {
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+        }
+
+        /* Role Display Card */
+        .my-role-panel {
+            background: radial-gradient(circle at top right, rgba(99, 102, 241, 0.15), transparent);
+            border: 1px solid rgba(99, 102, 241, 0.15);
+            border-radius: 20px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .my-role-info {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .my-role-label {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .my-role-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: var(--warning);
+            text-shadow: 0 0 10px rgba(245, 158, 11, 0.2);
+        }
+
+        /* Private Logs & Info */
+        .log-panel {
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 15px;
+            margin-bottom: 25px;
+            font-size: 0.95rem;
+            line-height: 1.5;
+            border-left: 4px solid var(--warning);
+        }
+
+        /* Cards Layout */
+        .cards-section-title {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .game-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        /* Interactive Card Tiles */
+        .card-tile {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-radius: 16px;
+            padding: 20px 15px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            user-select: none;
+            min-height: 140px;
+        }
+
+        .card-tile::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 16px;
+            padding: 1px;
+            background: linear-gradient(to bottom, rgba(255,255,255,0.1), rgba(255,255,255,0.02));
+            -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+            -webkit-mask-composite: xor;
+            mask-composite: exclude;
+            pointer-events: none;
+        }
+
+        .card-tile.selectable:hover {
+            transform: translateY(-5px);
+            background: rgba(99, 102, 241, 0.08);
+            border-color: var(--primary);
+            box-shadow: 0 10px 25px rgba(99, 102, 241, 0.25);
+        }
+
+        .card-tile.selected {
+            background: rgba(99, 102, 241, 0.18) !important;
+            border-color: var(--primary) !important;
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.4), inset 0 0 10px rgba(99, 102, 241, 0.2);
+            transform: translateY(-2px);
+        }
+
+        .card-tile.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        .card-icon {
+            font-size: 2.2rem;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3));
+            transition: transform 0.2s ease;
+        }
+
+        .card-tile:hover .card-icon {
+            transform: scale(1.1);
+        }
+
+        .card-label {
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: var(--text-primary);
+        }
+
+        .card-role-revealed {
+            font-size: 0.8rem;
+            color: var(--warning);
+            font-weight: 700;
+            margin-top: 2px;
+        }
+
+        .center-card-badge {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 99px;
+            padding: 2px 10px;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        /* Buttons & Inputs */
+        .action-container {
+            display: flex;
+            justify-content: center;
+            margin-top: 25px;
+            gap: 15px;
+        }
+
+        button, .btn {
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            font-size: 1rem;
+            padding: 12px 28px;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #4f46e5, #6366f1);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.4);
+            filter: brightness(1.1);
+        }
+
+        .btn-primary:disabled {
+            background: #27273a;
+            color: #5d5d70;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #dc2626, #ef4444);
+            color: white;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(239, 68, 68, 0.4);
+        }
+
+        /* Reveal Section styling */
+        .reveal-panel {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 25px;
+            margin-top: 30px;
+            text-align: center;
+        }
+
+        .winner-banner {
+            font-size: 2.2rem;
+            font-weight: 800;
+            margin-bottom: 20px;
+            background: linear-gradient(to right, #fbbf24, #f59e0b, #fbbf24);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(245, 158, 11, 0.3);
+        }
+
+        .reveal-logs-title {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            margin: 20px 0 10px 0;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 8px;
+        }
+
+        .reveal-log-list {
+            list-style: none;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .reveal-log-item {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            padding: 10px 15px;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .reveal-log-item::before {
+            content: '👁️';
+            font-size: 1rem;
+        }
+
+        .reveal-roles-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .reveal-role-card {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 16px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .reveal-role-card h4 {
+            font-size: 1rem;
+            margin-bottom: 5px;
+        }
+
+        .reveal-role-card .role-comparison {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 10px;
+            font-size: 0.85rem;
+        }
+
+        .role-comparer-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 8px;
+            border-radius: 6px;
+        }
+
+        .role-orig { background: rgba(99, 102, 241, 0.1); color: #a5b4fc; }
+        .role-curr { background: rgba(245, 158, 11, 0.1); color: #fcd34d; }
+
+        /* Win Reason Explanation Box */
+        .win-reason-box {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(245, 158, 11, 0.08));
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            border-radius: 14px;
+            padding: 16px 20px;
+            margin: 12px 0 20px 0;
+            font-size: 1.05rem;
+            line-height: 1.6;
+            color: #fde68a;
+            text-align: left;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        /* Dialog input override */
+        .prompt-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 999;
+            backdrop-filter: blur(10px);
+        }
+
+        .prompt-modal {
+            background: #151324;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            padding: 25px;
+            width: 90%;
+            max-width: 400px;
+            text-align: center;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+        }
+
+        .prompt-modal h3 {
+            margin-bottom: 15px;
+            font-size: 1.3rem;
+        }
+
+        .prompt-input {
+            width: 100%;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            background: rgba(0, 0, 0, 0.3);
+            color: white;
+            font-size: 1rem;
+            margin-bottom: 20px;
+            outline: none;
+            text-align: center;
+        }
+
+        .prompt-input:focus {
+            border-color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Prompt Username Overlay (thay thế prompt mặc định của browser) -->
+    <div id="username-modal" class="prompt-overlay hidden">
+        <div class="prompt-modal">
+            <h3>🐺 Nhập tên của bạn</h3>
+            <input type="text" id="username-input" class="prompt-input" placeholder="Tên người chơi..." maxlength="15">
+            <button class="btn btn-primary" onclick="submitUsername()">Xác nhận</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>🐺 Werewolf Sandbox</h1>
+            <p>Phiên bản Ma Sói Một Đêm tương tác thông minh</p>
+        </div>
+
+        <!-- Màn hình LOBBY -->
+        <div id="lobby-screen" class="screen lobby-panel">
+            <div id="player-count" class="lobby-stats">Số người chơi: 0/10</div>
+            <h3 class="cards-section-title">Danh sách người chơi trong phòng</h3>
+            <ul id="player-list" class="player-list"></ul>
+            
+            <div id="host-controls" class="hidden" style="text-align: center; margin-top: 20px;">
+                <p style="color: var(--warning); margin-bottom: 12px; font-weight: 500;">⭐ Bạn là Chủ phòng (Host)</p>
+                <button id="start-btn" class="btn btn-primary" onclick="startGame()">Bắt đầu trò chơi</button>
+            </div>
+        </div>
+
+        <!-- Màn hình BOARD GAME -->
+        <div id="board-screen" class="screen hidden">
+            <!-- Phase Banner -->
+            <div class="phase-banner">
+                <div class="phase-badge" id="phase-badge">LOBBY</div>
+                <h2 id="phase-title">Chờ Host bắt đầu...</h2>
+                <p id="phase-subtitle">Mọi người chơi nhắm mắt chuẩn bị.</p>
+                <button id="tts-replay-btn" class="btn" onclick="speakText(lastSpokenText)" style="margin-top:10px; padding:6px 16px; font-size:0.85rem; background:rgba(99,102,241,0.2); border:1px solid rgba(99,102,241,0.4); color:#a5b4fc; border-radius:8px; display:none;">🔊 Đọc lại</button>
+            </div>
+
+            <!-- Bảng thông tin vai diễn của chính mình -->
+            <div class="my-role-panel">
+                <div class="my-role-info">
+                    <span class="my-role-label">Vai diễn của bạn</span>
+                    <span class="my-role-value" id="my-role">Đang kết nối...</span>
+                </div>
+                <div class="card-icon" id="my-role-icon">❓</div>
+            </div>
+
+            <!-- Hộp thoại hành động ban đêm (Private action results) -->
+            <div id="action-log-panel" class="log-panel hidden"></div>
+
+            <!-- Khu vực danh sách thẻ người chơi khác -->
+            <div class="cards-section-title" id="players-section-title">Người chơi khác</div>
+            <div class="game-grid" id="player-cards-grid"></div>
+
+            <!-- Khu vực 3 lá bài ở giữa -->
+            <div class="cards-section-title">3 Lá bài ở giữa (Center Cards)</div>
+            <div class="game-grid" id="center-cards-grid"></div>
+
+            <!-- Nút hành động gửi lên server -->
+            <div class="action-container">
+                <button id="action-submit-btn" class="btn btn-primary" onclick="submitAction()" disabled>Gửi hành động</button>
+            </div>
+
+            <!-- Bảng công bố kết quả chung cuộc (Khi phase == REVEAL) -->
+            <div id="reveal-panel" class="reveal-panel hidden">
+                <div class="winner-banner" id="winner-banner">PHE THẮNG CUỘC</div>
+                <div id="win-reason-box" class="win-reason-box hidden"></div>
+                
+                <h3 class="reveal-logs-title">Nhật ký đêm qua</h3>
+                <ul id="reveal-logs-list" class="reveal-log-list"></ul>
+
+                <h3 class="reveal-logs-title">Kết quả bỏ phiếu</h3>
+                <div id="vote-results-panel" style="text-align: left; margin: 10px 0; background: rgba(255,255,255,0.02); padding: 15px; border-radius: 12px;"></div>
+                
+                <div class="action-container" style="margin-top: 30px;">
+                    <button class="btn btn-danger" onclick="location.reload()">Chơi lại vòng mới</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io({ transports: ['websocket'] }); // Kết nối trực tiếp qua websocket để nhận diện ngắt kết nối lập tức
+        
+        const ROLE_ICONS = {
+            "Sói": "🐺",
+            "Sói con": "🐾",
+            "Tanner": "🃏",
+            "Tiên tri": "🔮",
+            "Tiên tri tập sự": "📖",
+            "Chị em": "👥",
+            "Kẻ cướp": "🗡️",
+            "Kẻ gây rối": "🌀",
+            "Say rượu": "🍺",
+            "Kẻ mất ngủ": "👁️",
+            "Thợ săn": "🏹",
+            "Dân làng": "👨‍🌾",
+            "None": "❓",
+            "?": "❓"
+        };
+
+        const CALL_OUTS = {
+            "NIGHT_START": "Đêm đã buông xuống. Tất cả mọi người hãy nhắm mắt lại.",
+            "WEREWOLF": "Ma Sói, hãy mở mắt ra và nhìn nhau hoặc xem bài.",
+            "MINION": "Sói con, hãy mở mắt ra và nhận diện Ma Sói.",
+            "SEER": "Tiên tri, hãy mở mắt ra và xem bài.",
+            "APPRENTICE_SEER": "Tiên tri tập sự, hãy mở mắt ra và xem 1 lá bài ở giữa.",
+            "MASONS": "Chị em nhà Mason, hãy mở mắt ra và nhìn nhau.",
+            "ROBBER": "Kẻ cướp, hãy mở mắt ra và tráo bài.",
+            "TROUBLEMAKER": "Kẻ gây rối, hãy mở mắt ra và tráo bài của 2 người khác.",
+            "DRUNK": "Say rượu, hãy mở mắt ra và tráo bài của mình với 1 lá bài ở giữa.",
+            "INSOMNIAC": "Kẻ mất ngủ, hãy mở mắt ra và kiểm tra lại bài của mình.",
+            "DAY": "Trời đã sáng! Tất cả hãy mở mắt ra, thảo luận và bỏ phiếu để tìm ra Ma Sói.",
+            "REVEAL": "Trò chơi kết thúc! Hãy cùng xem kết quả và vai diễn thật sự của mọi người."
+        };
+
+        const PHASE_DISPLAY_NAMES = {
+            "LOBBY": "Phòng chờ",
+            "NIGHT_START": "Chuẩn bị Đêm",
+            "WEREWOLF": "Lượt Ma Sói",
+            "MINION": "Lượt Sói con",
+            "SEER": "Lượt Tiên tri",
+            "APPRENTICE_SEER": "Lượt Tiên tri tập sự",
+            "MASONS": "Lượt Chị em Masons",
+            "ROBBER": "Lượt Kẻ cướp",
+            "TROUBLEMAKER": "Lượt Kẻ gây rối",
+            "DRUNK": "Lượt Say rượu",
+            "INSOMNIAC": "Lượt Kẻ mất ngủ",
+            "DAY": "Thảo luận & Bỏ phiếu",
+            "REVEAL": "Công bố kết quả"
+        };
+
+        // ========== Text-to-Speech bằng Google Translate TTS ==========
+        let ttsAudio = null;
+        let lastSpokenText = '';
+
+        function speakText(text) {
+            if (!text) return;
+            lastSpokenText = text;
+
+            // Dừng audio đang phát (nếu có)
+            if (ttsAudio) {
+                ttsAudio.pause();
+                ttsAudio.src = '';
+            }
+
+            // Chia văn bản thành các đoạn <= 200 ký tự (giới hạn của Google TTS)
+            const chunks = splitTextIntoChunks(text, 200);
+            playChunksSequentially(chunks, 0);
+        }
+
+        function splitTextIntoChunks(text, maxLen) {
+            const chunks = [];
+            // Ưu tiên cắt tại dấu câu hoặc khoảng trắng
+            while (text.length > maxLen) {
+                let splitAt = maxLen;
+                // Tìm khoảng trắng gần nhất để cắt
+                for (let i = maxLen; i > maxLen * 0.6; i--) {
+                    if (text[i] === ' ' || text[i] === ',' || text[i] === '.') {
+                        splitAt = i + 1;
+                        break;
+                    }
+                }
+                chunks.push(text.substring(0, splitAt).trim());
+                text = text.substring(splitAt).trim();
+            }
+            if (text.length > 0) chunks.push(text);
+            return chunks;
+        }
+
+        function buildTtsUrl(text) {
+            // Sử dụng Google Translate TTS endpoint
+            const encoded = encodeURIComponent(text);
+            return `/tts?text=${encoded}`;
+        }
+
+        function playChunksSequentially(chunks, index) {
+            if (index >= chunks.length) return;
+            ttsAudio = new Audio(buildTtsUrl(chunks[index]));
+            ttsAudio.onended = () => playChunksSequentially(chunks, index + 1);
+            ttsAudio.onerror = () => playChunksSequentially(chunks, index + 1); // bỏ qua chunk lỗi
+            ttsAudio.play().catch(() => {
+                // Autoplay bị chặn — người dùng cần click trước
+                console.warn('TTS: Autoplay bị chặn, cần tương tác người dùng.');
+            });
+        }
+
+        let sessionId = sessionStorage.getItem('werewolf_session_id');
+        let username = sessionStorage.getItem('werewolf_username');
+        let gameState = null;
+        let selectedCards = [];
+
+        // 1. Quản lý Authentication
+        if (!sessionId) {
+            sessionId = 'user_' + Math.random().toString(36).substr(2, 9);
+            sessionStorage.setItem('werewolf_session_id', sessionId);
+        }
+
+        if (!username) {
+            document.getElementById('username-modal').classList.remove('hidden');
+        } else {
+            connectSocket();
+        }
+
+        function submitUsername() {
+            const input = document.getElementById('username-input').value.trim();
+            if (input) {
+                username = input;
+                sessionStorage.setItem('werewolf_username', username);
+                document.getElementById('username-modal').classList.add('hidden');
+                connectSocket();
+            } else {
+                alert("Vui lòng nhập một tên hợp lệ!");
+            }
+        }
+
+        function connectSocket() {
+            socket.emit('join', { username: username, session_id: sessionId });
+        }
+
+        // Nhận dữ liệu đồng bộ
+        socket.on('sync_state', (state) => {
+            console.log("Đã cập nhật Game State:", state);
+            gameState = state;
+            updateUI(state);
+        });
+
+        socket.on('action_error', (data) => {
+            alert("Lỗi: " + data.message);
+        });
+
+        socket.on('vote_error', (data) => {
+            alert("Lỗi vote: " + data.message);
+        });
+
+        function updateUI(state) {
+            // Cập nhật màn hình Lobby
+            if (state.phase === "LOBBY") {
+                document.getElementById('lobby-screen').classList.remove('hidden');
+                document.getElementById('board-screen').classList.add('hidden');
+                
+                const playerList = document.getElementById('player-list');
+                const playersArr = Object.entries(state.players);
+                document.getElementById('player-count').innerText = `Số người chơi: ${playersArr.length}/10`;
+                
+                playerList.innerHTML = '';
+                playersArr.forEach(([sid, p]) => {
+                    const li = document.createElement('li');
+                    li.className = `player-item ${state.host_id === sid ? 'is-host' : ''}`;
+                    
+                    const avatar = document.createElement('div');
+                    avatar.className = 'player-avatar';
+                    avatar.innerText = p.username.charAt(0).toUpperCase();
+                    
+                    const info = document.createElement('div');
+                    info.className = 'player-info';
+                    
+                    const nameSpan = document.createElement('span');
+                    nameSpan.innerHTML = p.username + (state.host_id === sid ? '<span class="badge-host">Host</span>' : '');
+                    
+                    const statusSpan = document.createElement('span');
+                    statusSpan.className = `player-status-badge status-lobby`;
+                    statusSpan.innerText = "Đang chờ";
+                    
+                    info.appendChild(nameSpan);
+                    info.appendChild(statusSpan);
+                    li.appendChild(avatar);
+                    li.appendChild(info);
+                    playerList.appendChild(li);
+                });
+
+                if (state.host_id === sessionId) {
+                    document.getElementById('host-controls').classList.remove('hidden');
+                } else {
+                    document.getElementById('host-controls').classList.add('hidden');
+                }
+                return;
+            }
+
+            // Chuyển sang màn hình bàn chơi (Board Screen)
+            document.getElementById('lobby-screen').classList.add('hidden');
+            document.getElementById('board-screen').classList.remove('hidden');
+
+            // Cập nhật Phase Banner
+            document.getElementById('phase-badge').innerText = PHASE_DISPLAY_NAMES[state.phase] || state.phase;
+            document.getElementById('phase-title').innerText = CALL_OUTS[state.phase] || "Vui lòng chờ...";
+            
+            // Xử lý text-to-speech
+            if (window.lastPhase !== state.phase) {
+                const text = CALL_OUTS[state.phase];
+                const replayBtn = document.getElementById('tts-replay-btn');
+                if (text) {
+                    speakText(text);
+                    if (replayBtn) replayBtn.style.display = 'inline-flex';
+                } else {
+                    if (replayBtn) replayBtn.style.display = 'none';
+                }
+                window.lastPhase = state.phase;
+                selectedCards = []; // Reset lựa chọn khi qua phase mới
+            }
+
+            // Hiển thị vai diễn bản thân
+            const myData = state.players[sessionId];
+            if (myData && myData.original_role) {
+                document.getElementById('my-role').innerText = myData.original_role;
+                document.getElementById('my-role-icon').innerText = ROLE_ICONS[myData.original_role] || "❓";
+            }
+
+            // Hiển thị Action Log/Private Result của bản thân
+            const logPanel = document.getElementById('action-log-panel');
+            if (state.action_result) {
+                logPanel.innerText = state.action_result.message;
+                logPanel.classList.remove('hidden');
+            } else {
+                logPanel.classList.add('hidden');
+            }
+
+            // Vẽ danh sách người chơi
+            const playerGrid = document.getElementById('player-cards-grid');
+            playerGrid.innerHTML = '';
+            
+            Object.entries(state.players).forEach(([sid, p]) => {
+                if (sid === sessionId) return; // Không hiển thị mình trong danh sách đối thủ
+                
+                const tile = document.createElement('div');
+                tile.className = 'card-tile';
+                tile.dataset.sid = sid;
+                
+                const icon = document.createElement('div');
+                icon.className = 'card-icon';
+                
+                // Nếu ở phase REVEAL, hiển thị vai diễn thật của họ
+                if (state.phase === "REVEAL") {
+                    icon.innerText = ROLE_ICONS[p.current_role] || "❓";
+                    
+                    const label = document.createElement('div');
+                    label.className = 'card-label';
+                    label.innerText = p.username;
+                    
+                    const origRole = document.createElement('div');
+                    origRole.className = 'card-role-revealed';
+                    origRole.innerText = `Gốc: ${p.original_role}`;
+
+                    const currRole = document.createElement('div');
+                    currRole.className = 'card-role-revealed';
+                    currRole.style.color = '#38bdf8';
+                    currRole.innerText = `Cuối: ${p.current_role}`;
+                    
+                    tile.appendChild(icon);
+                    tile.appendChild(label);
+                    tile.appendChild(origRole);
+                    tile.appendChild(currRole);
+                } else {
+                    icon.innerText = "👤";
+                    const label = document.createElement('div');
+                    label.className = 'card-label';
+                    label.innerText = p.username;
+                    
+                    const statusBadge = document.createElement('span');
+                    statusBadge.className = `player-status-badge ${getStatusClass(p.status)}`;
+                    statusBadge.innerText = getStatusText(p.status);
+                    statusBadge.style.marginTop = '4px';
+
+                    tile.appendChild(icon);
+                    tile.appendChild(label);
+                    tile.appendChild(statusBadge);
+                }
+
+                // Kiểm tra xem có thể tương tác (bấm chọn) không
+                const canAct = isInteractablePhase(state.phase, myData.original_role, myData.status);
+                if (canAct || state.phase === "DAY") {
+                    tile.classList.add('selectable');
+                    if (selectedCards.includes(sid)) {
+                        tile.classList.add('selected');
+                    }
+                    tile.onclick = () => selectCard(sid, "player");
+                }
+                
+                playerGrid.appendChild(tile);
+            });
+
+            // Vẽ 3 lá bài ở giữa
+            const centerGrid = document.getElementById('center-cards-grid');
+            centerGrid.innerHTML = '';
+            for (let i = 0; i < 3; i++) {
+                const tile = document.createElement('div');
+                tile.className = 'card-tile';
+                tile.dataset.centerIdx = i;
+
+                const icon = document.createElement('div');
+                icon.className = 'card-icon';
+
+                const badge = document.createElement('div');
+                badge.className = 'center-card-badge';
+                badge.innerText = `Center ${i+1}`;
+
+                if (state.phase === "REVEAL") {
+                    const role = state.center_cards[i];
+                    icon.innerText = ROLE_ICONS[role] || "❓";
+                    const roleLabel = document.createElement('div');
+                    roleLabel.className = 'card-role-revealed';
+                    roleLabel.innerText = role;
+                    tile.appendChild(icon);
+                    tile.appendChild(badge);
+                    tile.appendChild(roleLabel);
+                } else {
+                    icon.innerText = "🃏";
+                    tile.appendChild(icon);
+                    tile.appendChild(badge);
+                    
+                    // Nếu xem được bài ở giữa (Tiên tri xem center, hoặc Say rượu tráo center, hoặc Sói đơn độc xem center)
+                    const canAct = isInteractablePhase(state.phase, myData.original_role, myData.status);
+                    const isCenterAction = ["SEER", "APPRENTICE_SEER", "DRUNK", "WEREWOLF"].includes(state.phase);
+                    
+                    if (canAct && isCenterAction) {
+                        tile.classList.add('selectable');
+                        const key = `center_${i}`;
+                        if (selectedCards.includes(key)) {
+                            tile.classList.add('selected');
+                            // Hiện luôn vai diễn nếu đã xem rồi (do server trả về trong action_result)
+                            if (state.action_result && state.action_result.revealed && state.action_result.revealed[key]) {
+                                icon.innerText = ROLE_ICONS[state.action_result.revealed[key]];
+                            }
+                        }
+                        tile.onclick = () => selectCard(key, "center");
+                    }
+                }
+
+                centerGrid.appendChild(tile);
+            }
+
+            // Xử lý kích hoạt/vô hiệu hóa nút gửi hành động
+            const submitBtn = document.getElementById('action-submit-btn');
+            const canAct = isInteractablePhase(state.phase, myData.original_role, myData.status);
+            
+            if (canAct) {
+                submitBtn.classList.remove('hidden');
+                submitBtn.innerText = "Gửi hành động";
+                submitBtn.disabled = !isActionValid(state.phase, myData.original_role);
+            } else if (state.phase === "DAY" && myData.status !== "Voted") {
+                submitBtn.classList.remove('hidden');
+                submitBtn.innerText = "Bỏ phiếu treo cổ";
+                submitBtn.disabled = selectedCards.length !== 1;
+            } else {
+                submitBtn.classList.add('hidden');
+            }
+
+            // Bảng Reveal tổng kết
+            const revealPanel = document.getElementById('reveal-panel');
+            if (state.phase === "REVEAL") {
+                revealPanel.classList.remove('hidden');
+                document.getElementById('winner-banner').innerText = `🏆 Phe Chiến Thắng: ${state.winner}`;
+
+                // Hiển thị lý do chiết thắng
+                const winReasonBox = document.getElementById('win-reason-box');
+                if (state.voting_results && state.voting_results.win_reason) {
+                    winReasonBox.innerText = state.voting_results.win_reason;
+                    winReasonBox.classList.remove('hidden');
+                } else {
+                    winReasonBox.classList.add('hidden');
+                }
+                // Hiển thị logs
+                const logsList = document.getElementById('reveal-logs-list');
+                logsList.innerHTML = '';
+                state.logs.forEach(log => {
+                    const li = document.createElement('li');
+                    li.className = 'reveal-log-item';
+                    li.innerText = log;
+                    logsList.appendChild(li);
+                });
+
+                // Hiển thị kết quả bầu chọn
+                const votePanel = document.getElementById('vote-results-panel');
+                votePanel.innerHTML = '';
+                if (state.voting_results && state.voting_results.vote_counts) {
+                    let voteHTML = "<ul>";
+                    Object.entries(state.voting_results.vote_counts).forEach(([name, count]) => {
+                        voteHTML += `<li><strong>${name}</strong> nhận được: <strong>${count}</strong> phiếu</li>`;
+                    });
+                    voteHTML += "</ul>";
+                    if (state.voting_results.killed && state.voting_results.killed.length > 0) {
+                        voteHTML += `<p style="margin-top:10px; color:var(--danger)">💀 Người bị treo cổ: <strong>${state.voting_results.killed.join(", ")}</strong></p>`;
+                    } else {
+                        voteHTML += `<p style="margin-top:10px; color:var(--success)">🕊️ Không ai bị treo cổ!</p>`;
+                    }
+                    votePanel.innerHTML = voteHTML;
+                }
+            } else {
+                revealPanel.classList.add('hidden');
+            }
+        }
+
+        // Chọn Thẻ/Card
+        function selectCard(id, type) {
+            const myRole = gameState.players[sessionId].original_role;
+            const phase = gameState.phase;
+
+            if (phase === "DAY") {
+                // Bỏ phiếu: Chỉ được chọn duy nhất 1 người chơi
+                if (type === "player") {
+                    selectedCards = [id];
+                }
+            } else {
+                // Đêm: Lựa chọn dựa theo luật từng vai diễn
+                if (myRole === "Tiên tri" && phase === "SEER") {
+                    if (type === "player") {
+                        selectedCards = [id]; // Chọn 1 người chơi
+                    } else {
+                        // Chọn tối đa 2 lá bài ở giữa
+                        if (selectedCards.some(x => x.startsWith("user_"))) {
+                            selectedCards = [id];
+                        } else {
+                            const idx = selectedCards.indexOf(id);
+                            if (idx > -1) {
+                                selectedCards.splice(idx, 1);
+                            } else {
+                                if (selectedCards.length < 2) {
+                                    selectedCards.push(id);
+                                } else {
+                                    selectedCards = [selectedCards[1], id];
+                                }
+                            }
+                        }
+                    }
+                } else if (myRole === "Kẻ gây rối" && phase === "TROUBLEMAKER") {
+                    if (type === "player") {
+                        const idx = selectedCards.indexOf(id);
+                        if (idx > -1) {
+                            selectedCards.splice(idx, 1);
+                        } else {
+                            if (selectedCards.length < 2) {
+                                selectedCards.push(id);
+                            } else {
+                                selectedCards = [selectedCards[1], id];
+                            }
+                        }
+                    }
+                } else {
+                    // Kẻ cướp, Say rượu, Sói đơn độc, Tiên tri tập sự: Chọn duy nhất 1 mục tiêu
+                    selectedCards = [id];
+                }
+            }
+
+            updateUI(gameState);
+        }
+
+        // Kiểm tra xem phase hiện tại có phải phase hành động của vai diễn không
+        function isInteractablePhase(phase, originalRole, status) {
+            if (status === "Ready" || status === "Sleeping") return false;
+            
+            const mapping = {
+                "WEREWOLF": "Sói",
+                "MINION": "Sói con",
+                "SEER": "Tiên tri",
+                "APPRENTICE_SEER": "Tiên tri tập sự",
+                "MASONS": "Chị em",
+                "ROBBER": "Kẻ cướp",
+                "TROUBLEMAKER": "Kẻ gây rối",
+                "DRUNK": "Say rượu",
+                "INSOMNIAC": "Kẻ mất ngủ"
+            };
+            return mapping[phase] === originalRole;
+        }
+
+        // Kiểm tra xem số lượng thẻ đã chọn có đúng với yêu cầu hành động không
+        function isActionValid(phase, role) {
+            if (role === "Tiên tri" && phase === "SEER") {
+                // 1 người chơi hoặc 2 lá ở giữa
+                if (selectedCards.length === 1 && selectedCards[0].startsWith("user_")) return true;
+                if (selectedCards.length === 2 && selectedCards.every(x => x.startsWith("center_"))) return true;
+                return false;
+            }
+            if (role === "Kẻ gây rối" && phase === "TROUBLEMAKER") {
+                // Phải chọn đúng 2 người chơi khác
+                return selectedCards.length === 2 && selectedCards.every(x => x.startsWith("user_"));
+            }
+            // Kẻ cướp, Say rượu, Sói đơn độc, Tiên tri tập sự: cần chọn chính xác 1 mục tiêu
+            if (["ROBBER", "DRUNK", "WEREWOLF", "APPRENTICE_SEER"].includes(phase)) {
+                return selectedCards.length === 1;
+            }
+            return false;
+        }
+
+        // Gửi hành động lên Server
+        function submitAction() {
+            if (gameState.phase === "DAY") {
+                if (selectedCards.length === 1) {
+                    socket.emit('submit_vote', { session_id: sessionId, target_sid: selectedCards[0] });
+                }
+            } else {
+                // Ban đêm
+                const cleanTargets = selectedCards.map(x => x.replace("center_", ""));
+                socket.emit('submit_action', {
+                    session_id: sessionId,
+                    action_type: gameState.phase,
+                    targets: cleanTargets
+                });
+            }
+        }
+
+        function startGame() {
+            socket.emit('start_game', { session_id: sessionId });
+        }
+
+        // Helpers cho hiển thị Status
+        function getStatusClass(status) {
+            const classes = {
+                "Waiting": "status-lobby",
+                "Acting": "status-acting",
+                "Sleeping": "status-sleeping",
+                "Ready": "status-ready",
+                "Discussing": "status-discussing",
+                "Voted": "status-voted",
+                "Finished": "status-finished"
+            };
+            return classes[status] || "status-lobby";
+        }
+
+        function getStatusText(status) {
+            const texts = {
+                "Waiting": "Đang chờ",
+                "Acting": "Đang hành động",
+                "Sleeping": "Đang ngủ",
+                "Ready": "Đã hoàn thành",
+                "Discussing": "Thảo luận",
+                "Voted": "Đã bỏ phiếu",
+                "Finished": "Kết thúc"
+            };
+            return texts[status] || status;
+        }
+    </script>
+</body>
+</html>
