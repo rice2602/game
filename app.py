@@ -1,3 +1,4 @@
+import os
 import sys
 import uuid
 import urllib.request
@@ -14,7 +15,7 @@ from flask import Flask, render_template, request, Response
 from flask_socketio import SocketIO, emit
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = "werewolf_secret_key"
+app.config["SECRET_KEY"] = os.environ.get("WEREWOLF_SECRET_KEY", "werewolf_secret_key")
 socketio = SocketIO(app, cors_allowed_origins="*")
 
 # Lưu trữ game state duy nhất trong RAM [1]
